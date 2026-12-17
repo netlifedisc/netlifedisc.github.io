@@ -19,10 +19,11 @@ const TRACKS=[
  {name:'Girona',src:'track-girona.webp'},
  {name:'Girona de noche',src:'track-girona.webp',night:true},
  {name:'Tarragona',src:'track-tarragona.webp'},
- {name:'Montserrat',src:'track-montserrat.webp'},
+ {name:'Sants de noche',src:'neighborhood-court-wide.webp',night:true},
  {name:'París',src:'track-paris.webp'},
  {name:'París de noche',src:'track-paris.webp',night:true},
- {name:'Roma',src:'track-roma.webp'}];
+ {name:'Roma',src:'track-roma.webp'},
+ {name:'Roma de noche',src:'track-roma.webp',night:true}];
 let myChar=0,rivalChar=1,myTrack=0;try{const c=+localStorage.getItem('nr-char');if(c>=0&&c<CH.length)myChar=c;const r=+localStorage.getItem('nr-rival');if(localStorage.getItem('nr-rival')!==null&&r>=0&&r<CH.length)rivalChar=r;const t=+localStorage.getItem('nr-track');if(t>=0&&t<TRACKS.length)myTrack=t}catch{}
 const DIFF={facil:{name:'FÁCIL',react:[.75,1.2],move:.62,err:70,dash:.35,hold:1.6},normal:{name:'NORMAL',react:[.38,.72],move:.85,err:22,dash:.8,hold:1},dificil:{name:'DIFÍCIL',react:[.16,.34],move:1,err:0,dash:1,hold:.55}};let level='normal',aiErr=0;try{level=localStorage.getItem('nr-level')||'normal';if(!DIFF[level])level='normal'}catch{}
 function loadStats(){try{return JSON.parse(localStorage.getItem('nr-stats'))||{}}catch{return {}}}function saveStats(st){try{localStorage.setItem('nr-stats',JSON.stringify(st))}catch{}}
@@ -49,7 +50,7 @@ function getInput(i){
  const up=(keys.has(isAlt?'arrowup':'w')||(!isAlt&&arrow&&keys.has('arrowup'))?1:0)-(keys.has(isAlt?'arrowdown':'s')||(!isAlt&&arrow&&keys.has('arrowdown'))?1:0);
  // Convert screen-relative controls into world coordinates. Guest camera is rotated 180 degrees.
  const dir=mode==='online'&&side===1?-1:1;
- const map=isAlt?{b:'straight',n:'vertical',m:'curve',o:'volley',p:'ultimate',enter:'dash'}:{q:'straight',e:'vertical',r:'curve',v:'volley',f:'ultimate',' ':'dash',shift:'dash'};
+ const map=isAlt?{b:'straight',n:'vertical',m:'curve',o:'volley',p:'ultimate',enter:'dash'}:p1Map();
  let acts=[];for(const [k,v] of Object.entries(map))if(pressed.has(k))acts.push(v);
  if(acts.includes('volley'))acts=acts.filter(a=>a==='volley'||a==='dash');return {x:up?up*dir:0,y:right?right*dir:0,acts:[...new Set(acts)]}
 }
@@ -69,7 +70,7 @@ function shoot(i,type,aim=0){
  if(type==='volley'){
    // An intentional short lob, with a fixed landing spot inside the opposing half.
    const landX=MID+dir*118,landY=clamp(p.y+clamp(aim,-1,1)*145,T+30,B-30);
-   const duration=clamp(Math.abs(landX-d.x)/220,1.85,2.45);
+   const duration=clamp(Math.abs(landX-d.x)/330,1.1,1.5);
    d.air={age:0,duration,startX:d.x,startY:d.y,landX,landY};
    d.vx=(landX-d.x)/duration;d.vy=(landY-d.y)/duration;d.spin=0;
  }
@@ -491,10 +492,24 @@ function frameInner(now){const dt=Math.min(.033,(now-prev)/1000||.016);prev=now;
  if(mode==='menu'||mode==='waiting'){s.d.x=600+Math.sin(now/1100)*142;s.d.y=325+Math.cos(now/850)*70;s.d.owner=-1;s.d.last=Math.sin(now/1100)>0?0:1;s.d.type='straight';s.p[0].y=325+Math.sin(now/1300)*35;s.p[1].y=325+Math.cos(now/1500)*35}
  render(dt);updateUI();pressed.clear()
 }
+const ACTS=[['straight','Recto'],['vertical','Vertical'],['curve','Efecto'],['volley','Volea'],['ultimate','Ultimate'],['dash','Dash']];
+const DEF_BINDS={straight:'q',vertical:'e',curve:'r',volley:'v',ultimate:'f',dash:' '};
+let binds={...DEF_BINDS};try{const b=JSON.parse(localStorage.getItem('nr-binds')||'null');if(b&&typeof b==='object')for(const [a] of ACTS)if(typeof b[a]==='string'&&b[a])binds[a]=b[a]}catch{}
+const RESERVED=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','escape','p','tab']);
+let settingAct=null;
+function keyLabel(k){return ({' ':'ESPACIO',alt:'ALT',altgraph:'ALT GR',shift:'SHIFT',control:'CTRL',enter:'ENTER',capslock:'BLOQ MAYÚS',backspace:'BORRAR',arrowup:'↑',arrowdown:'↓',arrowleft:'←',arrowright:'→'})[k]||k.toUpperCase()}
+function p1Map(){const m={shift:'dash'};for(const [a] of ACTS)m[binds[a]]=a;return m}
+function saveBinds(){try{localStorage.setItem('nr-binds',JSON.stringify(binds))}catch{}renderBinds()}
+function renderBinds(){document.querySelectorAll('[data-bind]').forEach(el=>el.textContent=keyLabel(binds[el.dataset.bind]));const box=$('keysList');if(!box)return;box.innerHTML=ACTS.map(([a,n])=>'<div class="krow"><span>'+n+'</span><button type="button" data-set="'+a+'" class="'+(settingAct===a?'on':'')+'">'+(settingAct===a?'Pulsa una tecla…':keyLabel(binds[a]))+'</button></div>').join('');box.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{settingAct=b.dataset.set;renderBinds()})}
+function assignKey(k){if(k==='escape'){settingAct=null;renderBinds();return}if(RESERVED.has(k)){$('keysMsg').textContent='La tecla '+keyLabel(k)+' está reservada (movimiento o pausa).';return}
+ for(const [a] of ACTS)if(a!==settingAct&&binds[a]===k)binds[a]=binds[settingAct];binds[settingAct]=k;settingAct=null;$('keysMsg').textContent='';saveBinds()}
+let pausedForKeys=false;
+function openKeys(){settingAct=null;$('keysMsg').textContent='';$('keysOverlay').hidden=false;if((mode==='practice'||mode==='local')&&!paused){togglePause();pausedForKeys=true}renderBinds()}
+function closeKeys(){settingAct=null;$('keysOverlay').hidden=true;if(pausedForKeys&&paused)togglePause();pausedForKeys=false}
 function keyName(e){return e.code==='Space'?' ':e.key.toLowerCase()}
 function activeGame(){return mode==='practice'||mode==='local'||mode==='online'}
-function keydown(e){const k=keyName(e);if(e.target instanceof HTMLInputElement){if(k==='enter'&&e.target.id==='roomInput'){e.preventDefault();joinRoom()}if(e.target.type!=='range'||!activeGame())return;e.target.blur()}if(!activeGame()||e.ctrlKey||e.metaKey||e.altKey)return;if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','q','e','r','v','f','b','n','m','o','p','enter',' ','shift'].includes(k)){e.preventDefault();if(!keys.has(k))pressed.add(k);keys.add(k)}if(k==='p'&&mode==='practice'){e.preventDefault();keys.delete('p');pressed.delete('p');togglePause();return}if(k==='escape'){if(mode==='online')leave();else togglePause()}}
-function keyup(e){keys.delete(keyName(e))}
+function keydown(e){const k=keyName(e);if(settingAct){e.preventDefault();e.stopPropagation();assignKey(k);return}if(!$('keysOverlay').hidden){if(k==='escape'){e.preventDefault();closeKeys()}return}if(e.target instanceof HTMLInputElement){if(k==='enter'&&e.target.id==='roomInput'){e.preventDefault();joinRoom()}if(e.target.type!=='range'||!activeGame())return;e.target.blur()}const bound=Object.values(binds).includes(k);if(k==='alt'||k==='altgraph'||bound&&e.altKey)e.preventDefault();if(!activeGame()||e.ctrlKey&&k!=='control'||e.metaKey||e.altKey&&!bound&&k!=='alt')return;if(bound||['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','b','n','m','o','p','enter','shift'].includes(k)){e.preventDefault();if(!keys.has(k))pressed.add(k);keys.add(k)}if(k==='p'&&mode==='practice'){e.preventDefault();keys.delete('p');pressed.delete('p');togglePause();return}if(k==='escape'){if(mode==='online')leave();else togglePause()}}
+function keyup(e){const k=keyName(e);if(k==='alt'||k==='altgraph')e.preventDefault();keys.delete(k)}
 // A short chord window distinguishes left+right from a single click.
 // mousedown observes every physical mouse button (pointerdown does not).
 const mouseKeys={0:'q',2:'e',1:'r'},CHORD_MS=115;
@@ -525,7 +540,7 @@ canvas.addEventListener('contextmenu',preventArenaMouseDefault);
 function togglePause(){if(mode==='practice'||mode==='local'){paused=!paused;keys.clear();pressed.clear();pendingMouse=null;$('pause').textContent=paused?'CONTINUAR ▶':'PAUSA II'}else if(mode==='online'){ann='NO SE PUEDE PAUSAR ONLINE';annTime=1.3}}
 function blur(){keys.clear();pressed.clear();pendingMouse=null;chordLocked=false;if((mode==='practice'||mode==='local')&&!paused&&s.phase!=='ended')togglePause()}
 window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',blur);
-document.querySelectorAll('[data-key]').forEach(button=>{const k=button.dataset.key;button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);if(!keys.has(k))pressed.add(k);keys.add(k)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>button.addEventListener(ev,()=>keys.delete(k)))});
+document.querySelectorAll('[data-key],[data-act]').forEach(button=>{let k=null;button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);k=button.dataset.key||binds[button.dataset.act];if(!keys.has(k))pressed.add(k);keys.add(k)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>button.addEventListener(ev,()=>{if(k)keys.delete(k)}))});
 $('create').onclick=createRoom;$('join').onclick=joinRoom;$('practice').onclick=()=>startGame('practice');document.querySelectorAll('[data-level]').forEach(b=>{b.classList.toggle('on',b.dataset.level===level);b.onclick=()=>{level=b.dataset.level;try{localStorage.setItem('nr-level',level)}catch{}document.querySelectorAll('[data-level]').forEach(x=>x.classList.toggle('on',x===b))}});$('local').onclick=()=>startGame('local');$('cancel').onclick=leave;$('exit').onclick=leave;$('endHome').onclick=leave;$('pause').onclick=togglePause;$('rematch').onclick=()=>{if(mode==='online'&&side===1){queueAction('rematch');$('rematch').textContent='SOLICITADA…'}else resetMatch()};
 {const el=$('discSpeed');if(el){el.value=discLevel;setSpeed(discLevel);el.addEventListener('input',()=>{setSpeed(el.value);try{localStorage.setItem('nr-speed',discLevel)}catch{}})}}
 const pickerUpd=[];function refreshPickers(){pickerUpd.forEach(f=>f())}
@@ -536,6 +551,7 @@ const pickerUpd=[];function refreshPickers(){pickerUpd.forEach(f=>f())}
  mk('charPick',0,()=>myChar,v=>{myChar=v;try{localStorage.setItem('nr-char',v)}catch{}});
  mk('rivalPick',0,()=>rivalChar,v=>{rivalChar=v;try{localStorage.setItem('nr-rival',v)}catch{}});
  const ts=$('trackPick');if(ts){ts.innerHTML=TRACKS.map((t,i)=>'<option value="'+i+'">'+t.name+'</option>').join('');ts.value=myTrack;ts.onchange=()=>{myTrack=+ts.value;try{localStorage.setItem('nr-track',myTrack)}catch{}if(mode==='menu'){s=initial();applyChars()}}}}
+{const kb=$('keysBtn');if(kb)kb.onclick=openKeys;const kc=$('keysClose');if(kc)kc.onclick=closeKeys;const kr=$('keysReset');if(kr)kr.onclick=()=>{binds={...DEF_BINDS};settingAct=null;saveBinds()};renderBinds()}
 $('sound').onclick=()=>{muted=!muted;$('sound').textContent=muted?'♪̸':'♫';$('sound').title=muted?'Activar sonido':'Desactivar sonido';if(!muted)beep(440)};
 $('fullscreen').onclick=()=>document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.();
 $('copy').onclick=async()=>{if(!room)return;const url=inviteUrl(room.code);try{await navigator.clipboard.writeText(url);$('copy').textContent='¡ENLACE COPIADO!';setTimeout(()=>{$('copy').textContent='COPIAR ENLACE DE INVITACIÓN'},1700)}catch{$('waitingText').textContent='Enlace: '+url}};
