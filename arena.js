@@ -493,26 +493,44 @@ function frameInner(now){const dt=Math.min(.033,(now-prev)/1000||.016);prev=now;
  render(dt);updateUI();pressed.clear()
 }
 const ACTS=[['straight','Recto'],['vertical','Vertical'],['curve','Efecto'],['volley','Volea'],['ultimate','Ultimate'],['dash','Dash']];
-const DEF_BINDS={straight:'q',vertical:'e',curve:'r',volley:'v',ultimate:'f',dash:' '};
-let binds={...DEF_BINDS};try{const b=JSON.parse(localStorage.getItem('nr-binds')||'null');if(b&&typeof b==='object')for(const [a] of ACTS)if(typeof b[a]==='string'&&b[a])binds[a]=b[a]}catch{}
+// Cada habilidad admite 2 teclas; pueden ser del teclado o del ratón (m0 izq, m1 rueda, m2 der, m3/m4 laterales).
+const DEF_BINDS={straight:['q','m0'],vertical:['e','m2'],curve:['r','m1'],volley:['v',''],ultimate:['f',''],dash:[' ','shift']};
+const cloneB=o=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,[...v]]));
+let binds=cloneB(DEF_BINDS);
+try{const b2=JSON.parse(localStorage.getItem('nr-binds2')||'null');if(b2&&typeof b2==='object'){for(const [a] of ACTS)if(Array.isArray(b2[a]))binds[a]=[0,1].map(i=>typeof b2[a][i]==='string'?b2[a][i]:'')}
+ else{const b=JSON.parse(localStorage.getItem('nr-binds')||'null');if(b&&typeof b==='object')for(const [a] of ACTS)if(typeof b[a]==='string'&&b[a])binds[a][0]=b[a]}}catch{}
 const RESERVED=new Set(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','escape','p','tab']);
-let settingAct=null;
-function keyLabel(k){return ({' ':'ESPACIO',alt:'ALT',altgraph:'ALT GR',shift:'SHIFT',control:'CTRL',enter:'ENTER',capslock:'BLOQ MAYÚS',backspace:'BORRAR',arrowup:'↑',arrowdown:'↓',arrowleft:'←',arrowright:'→'})[k]||k.toUpperCase()}
-function p1Map(){const m={shift:'dash'};for(const [a] of ACTS)m[binds[a]]=a;return m}
-function saveBinds(){try{localStorage.setItem('nr-binds',JSON.stringify(binds))}catch{}renderBinds()}
-function renderBinds(){document.querySelectorAll('[data-bind]').forEach(el=>el.textContent=keyLabel(binds[el.dataset.bind]));const box=$('keysList');if(!box)return;box.innerHTML=ACTS.map(([a,n])=>'<div class="krow"><span>'+n+'</span><button type="button" data-set="'+a+'" class="'+(settingAct===a?'on':'')+'">'+(settingAct===a?'Pulsa una tecla…':keyLabel(binds[a]))+'</button></div>').join('');box.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{settingAct=b.dataset.set;renderBinds()})}
-function assignKey(k){if(k==='escape'){settingAct=null;renderBinds();return}if(RESERVED.has(k)){$('keysMsg').textContent='La tecla '+keyLabel(k)+' está reservada (movimiento o pausa).';return}
- for(const [a] of ACTS)if(a!==settingAct&&binds[a]===k)binds[a]=binds[settingAct];binds[settingAct]=k;settingAct=null;$('keysMsg').textContent='';saveBinds()}
+let settingAct=null,settingSlot=0;
+function keyLabel(k){if(!k)return '—';return ({' ':'ESPACIO',alt:'ALT',altgraph:'ALT GR',shift:'SHIFT',control:'CTRL',enter:'ENTER',capslock:'BLOQ MAYÚS',backspace:'BORRAR',arrowup:'↑',arrowdown:'↓',arrowleft:'←',arrowright:'→',m0:'CLIC IZQ',m1:'RUEDA',m2:'CLIC DER',m3:'RATÓN 4',m4:'RATÓN 5'})[k]||k.toUpperCase()}
+function allBound(){const st=new Set();for(const [a] of ACTS)for(const k of binds[a])if(k)st.add(k);return st}
+function p1Map(){const m={};for(const [a] of ACTS)for(const k of binds[a])if(k)m[k]=a;m.mchord='volley';return m}
+function saveBinds(){try{localStorage.setItem('nr-binds2',JSON.stringify(binds))}catch{}renderBinds()}
+function renderBinds(){
+ document.querySelectorAll('[data-bind]').forEach(el=>el.textContent=keyLabel(binds[el.dataset.bind][0]));
+ document.querySelectorAll('[data-bind2]').forEach(el=>{const k=binds[el.dataset.bind2][1];el.textContent=keyLabel(k);el.hidden=!k});
+ const box=$('keysList');if(!box)return;
+ box.innerHTML='<div class="krow khead"><span></span><small>TECLA 1</small><small>TECLA 2</small></div>'+ACTS.map(([a,n])=>'<div class="krow"><span>'+n+'</span>'+[0,1].map(i=>{const on=settingAct===a&&settingSlot===i;return '<button type="button" data-set="'+a+'" data-slot="'+i+'" class="'+(on?'on':'')+'">'+(on?'Pulsa tecla o ratón…':keyLabel(binds[a][i]))+'</button>'}).join('')+'</div>').join('');
+ box.querySelectorAll('[data-set]').forEach(b=>b.onclick=e=>{if(settingAct)return;e.stopPropagation();settingAct=b.dataset.set;settingSlot=+b.dataset.slot;setTimeout(renderBinds,0)})}
+function assignKey(k){
+ if(k==='escape'){settingAct=null;renderBinds();return}
+ if(k==='backspace'||k==='delete'){binds[settingAct][settingSlot]='';settingAct=null;$('keysMsg').textContent='';saveBinds();return}
+ if(RESERVED.has(k)){$('keysMsg').textContent='La tecla '+keyLabel(k)+' está reservada (movimiento o pausa).';return}
+ // quitar esa tecla de donde estuviera antes
+ for(const [a] of ACTS)for(let i=0;i<2;i++)if(binds[a][i]===k&&!(a===settingAct&&i===settingSlot))binds[a][i]='';
+ binds[settingAct][settingSlot]=k;settingAct=null;$('keysMsg').textContent='';saveBinds()}
+// en ajustes, un clic del ratón también se puede asignar
+window.addEventListener('mousedown',e=>{if(!settingAct)return;e.preventDefault();e.stopPropagation();assignKey('m'+e.button)},true);
+window.addEventListener('contextmenu',e=>{if(settingAct||!$('keysOverlay').hidden)e.preventDefault()},true);
 let pausedForKeys=false;
 function openKeys(){settingAct=null;$('keysMsg').textContent='';$('keysOverlay').hidden=false;if((mode==='practice'||mode==='local')&&!paused){togglePause();pausedForKeys=true}renderBinds()}
 function closeKeys(){settingAct=null;$('keysOverlay').hidden=true;if(pausedForKeys&&paused)togglePause();pausedForKeys=false}
 function keyName(e){return e.code==='Space'?' ':e.key.toLowerCase()}
 function activeGame(){return mode==='practice'||mode==='local'||mode==='online'}
-function keydown(e){const k=keyName(e);if(settingAct){e.preventDefault();e.stopPropagation();assignKey(k);return}if(!$('keysOverlay').hidden){if(k==='escape'){e.preventDefault();closeKeys()}return}if(e.target instanceof HTMLInputElement){if(k==='enter'&&e.target.id==='roomInput'){e.preventDefault();joinRoom()}if(e.target.type!=='range'||!activeGame())return;e.target.blur()}const bound=Object.values(binds).includes(k);if(k==='alt'||k==='altgraph'||bound&&e.altKey)e.preventDefault();if(!activeGame()||e.ctrlKey&&k!=='control'||e.metaKey||e.altKey&&!bound&&k!=='alt')return;if(bound||['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','b','n','m','o','p','enter','shift'].includes(k)){e.preventDefault();if(!keys.has(k))pressed.add(k);keys.add(k)}if(k==='p'&&mode==='practice'){e.preventDefault();keys.delete('p');pressed.delete('p');togglePause();return}if(k==='escape'){if(mode==='online')leave();else togglePause()}}
+function keydown(e){const k=keyName(e);if(settingAct){e.preventDefault();e.stopPropagation();assignKey(k);return}if(!$('keysOverlay').hidden){if(k==='escape'){e.preventDefault();closeKeys()}return}if(e.target instanceof HTMLInputElement){if(k==='enter'&&e.target.id==='roomInput'){e.preventDefault();joinRoom()}if(e.target.type!=='range'||!activeGame())return;e.target.blur()}const bound=allBound().has(k);if(k==='alt'||k==='altgraph'||bound&&e.altKey)e.preventDefault();if(!activeGame()||e.ctrlKey&&k!=='control'||e.metaKey||e.altKey&&!bound&&k!=='alt')return;if(bound||['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','b','n','m','o','p','enter'].includes(k)){e.preventDefault();if(!keys.has(k))pressed.add(k);keys.add(k)}if(k==='p'&&mode==='practice'){e.preventDefault();keys.delete('p');pressed.delete('p');togglePause();return}if(k==='escape'){if(mode==='online')leave();else togglePause()}}
 function keyup(e){const k=keyName(e);if(k==='alt'||k==='altgraph')e.preventDefault();keys.delete(k)}
 // A short chord window distinguishes left+right from a single click.
 // mousedown observes every physical mouse button (pointerdown does not).
-const mouseKeys={0:'q',2:'e',1:'r'},CHORD_MS=115;
+const CHORD_MS=115;
 let pendingMouse=null,chordLocked=false;
 function flushMouse(now=performance.now()){
  if(!pendingMouse)return;
@@ -520,14 +538,14 @@ function flushMouse(now=performance.now()){
  if(now>=pendingMouse.until){pressed.add(pendingMouse.key);pendingMouse=null}
 }
 function mouseShot(e){
- if(!activeGame()||paused||s.phase==='ended'||!(e.button in mouseKeys))return;
- e.preventDefault();const now=performance.now();
- if(e.button===1){pressed.add('r');return}
+ if(settingAct||!activeGame()||paused||s.phase==='ended'||e.button>4)return;
+ e.preventDefault();const now=performance.now(),key='m'+e.button;
+ if(e.button!==0&&e.button!==2){pressed.add(key);return}
  if(chordLocked)return;
  const other=pendingMouse&&pendingMouse.button!==e.button&&now<=pendingMouse.until;
- if((e.buttons&3)===3||other){pendingMouse=null;chordLocked=true;pressed.delete('q');pressed.delete('e');pressed.add('v');return}
+ if((e.buttons&3)===3||other){pendingMouse=null;chordLocked=true;pressed.delete('m0');pressed.delete('m2');pressed.add('mchord');return}
  if(pendingMouse)flushMouse(pendingMouse.until);
- pendingMouse={button:e.button,key:mouseKeys[e.button],until:now+CHORD_MS};
+ pendingMouse={button:e.button,key,until:now+CHORD_MS};
 }
 function releaseMouse(e){
  if((e.buttons&3)===0)chordLocked=false;
@@ -535,12 +553,12 @@ function releaseMouse(e){
 function preventArenaMouseDefault(e){if(activeGame())e.preventDefault()}
 canvas.addEventListener('mousedown',mouseShot);
 window.addEventListener('mouseup',releaseMouse);
-canvas.addEventListener('auxclick',preventArenaMouseDefault);
+canvas.addEventListener('auxclick',preventArenaMouseDefault);canvas.addEventListener('mouseup',e=>{if(activeGame()&&e.button>2)e.preventDefault()});
 canvas.addEventListener('contextmenu',preventArenaMouseDefault);
 function togglePause(){if(mode==='practice'||mode==='local'){paused=!paused;keys.clear();pressed.clear();pendingMouse=null;$('pause').textContent=paused?'CONTINUAR ▶':'PAUSA II'}else if(mode==='online'){ann='NO SE PUEDE PAUSAR ONLINE';annTime=1.3}}
 function blur(){keys.clear();pressed.clear();pendingMouse=null;chordLocked=false;if((mode==='practice'||mode==='local')&&!paused&&s.phase!=='ended')togglePause()}
 window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup);window.addEventListener('blur',blur);
-document.querySelectorAll('[data-key],[data-act]').forEach(button=>{let k=null;button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);k=button.dataset.key||binds[button.dataset.act];if(!keys.has(k))pressed.add(k);keys.add(k)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>button.addEventListener(ev,()=>{if(k)keys.delete(k)}))});
+document.querySelectorAll('[data-key],[data-act]').forEach(button=>{let k=null;button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);k=button.dataset.key||binds[button.dataset.act].find(Boolean)||'';if(!keys.has(k))pressed.add(k);keys.add(k)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>button.addEventListener(ev,()=>{if(k)keys.delete(k)}))});
 $('create').onclick=createRoom;$('join').onclick=joinRoom;$('practice').onclick=()=>startGame('practice');document.querySelectorAll('[data-level]').forEach(b=>{b.classList.toggle('on',b.dataset.level===level);b.onclick=()=>{level=b.dataset.level;try{localStorage.setItem('nr-level',level)}catch{}document.querySelectorAll('[data-level]').forEach(x=>x.classList.toggle('on',x===b))}});$('local').onclick=()=>startGame('local');$('cancel').onclick=leave;$('exit').onclick=leave;$('endHome').onclick=leave;$('pause').onclick=togglePause;$('rematch').onclick=()=>{if(mode==='online'&&side===1){queueAction('rematch');$('rematch').textContent='SOLICITADA…'}else resetMatch()};
 {const el=$('discSpeed');if(el){el.value=discLevel;setSpeed(discLevel);el.addEventListener('input',()=>{setSpeed(el.value);try{localStorage.setItem('nr-speed',discLevel)}catch{}})}}
 const pickerUpd=[];function refreshPickers(){pickerUpd.forEach(f=>f())}
@@ -551,7 +569,7 @@ const pickerUpd=[];function refreshPickers(){pickerUpd.forEach(f=>f())}
  mk('charPick',0,()=>myChar,v=>{myChar=v;try{localStorage.setItem('nr-char',v)}catch{}});
  mk('rivalPick',0,()=>rivalChar,v=>{rivalChar=v;try{localStorage.setItem('nr-rival',v)}catch{}});
  const ts=$('trackPick');if(ts){ts.innerHTML=TRACKS.map((t,i)=>'<option value="'+i+'">'+t.name+'</option>').join('');ts.value=myTrack;ts.onchange=()=>{myTrack=+ts.value;try{localStorage.setItem('nr-track',myTrack)}catch{}if(mode==='menu'){s=initial();applyChars()}}}}
-{const kb=$('keysBtn');if(kb)kb.onclick=openKeys;const kc=$('keysClose');if(kc)kc.onclick=closeKeys;const kr=$('keysReset');if(kr)kr.onclick=()=>{binds={...DEF_BINDS};settingAct=null;saveBinds()};renderBinds()}
+{const kb=$('keysBtn');if(kb)kb.onclick=openKeys;const kc=$('keysClose');if(kc)kc.onclick=closeKeys;const kr=$('keysReset');if(kr)kr.onclick=()=>{binds=cloneB(DEF_BINDS);settingAct=null;saveBinds()};renderBinds()}
 $('sound').onclick=()=>{muted=!muted;$('sound').textContent=muted?'♪̸':'♫';$('sound').title=muted?'Activar sonido':'Desactivar sonido';if(!muted)beep(440)};
 $('fullscreen').onclick=()=>document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.();
 $('copy').onclick=async()=>{if(!room)return;const url=inviteUrl(room.code);try{await navigator.clipboard.writeText(url);$('copy').textContent='¡ENLACE COPIADO!';setTimeout(()=>{$('copy').textContent='COPIAR ENLACE DE INVITACIÓN'},1700)}catch{$('waitingText').textContent='Enlace: '+url}};
