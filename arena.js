@@ -404,14 +404,14 @@ function onRoomPeers(){if(!netRoom)return;const others=netRoom.peers().filter(p=
  else if(!o&&otherPeer){otherPeer=null;remoteGone()}
 }function readRemote(){if(!netRoom||!otherPeer)return;const o=netRoom.peers().find(p=>p.peer===otherPeer);if(!o||o.updatedAt===lastOtherUpdate)return;lastOtherUpdate=o.updatedAt;handleRemote(o.presence)}
 function netMsg(){if(side===0)return {r:'h',code:room.code,sp:discLevel,lb:{ch:myChar,sv:mySpeed,rd:meReady},st:mode==='online'?JSON.parse(JSON.stringify(packet(),(k,v)=>typeof v==='number'?Math.round(v*100)/100:v)):null};return {r:'g',code:room.code,in:mode==='online'||mode==='waiting'?packet():null}}
-function sendNet(now){if(now-lastNet<33)return;if(netRoom){lastNet=now;netRoom.presence(netMsg()).catch(()=>{})}else if(pConn&&pConn.open){lastNet=now;try{pConn.send(netMsg())}catch{}}else if(mqs.length&&now-lastNet>=50){lastNet=now;mqSend(netMsg())}}
+function sendNet(now){if(!room||now-lastNet<33)return;if(netRoom){lastNet=now;netRoom.presence(netMsg()).catch(()=>{})}else if(pConn&&pConn.open){lastNet=now;try{pConn.send(netMsg())}catch{}}else if(mqs.length&&now-lastNet>=50){lastNet=now;mqSend(netMsg())}}
 // ---- PeerJS: online sin cuenta, solo con el código (conexión directa entre navegadores) ----
 let pPeer=null,pConn=null,pAttempt=null,meReady=false,rivalReady=false,rivalCh=null;
 let mqs=[],mqCode=null,mqLast=0,mqJoined=false,mqHostSeen=false;
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
 const MQT=(code,k)=>'netlifedisc/v2/'+code.toLowerCase()+'/'+k;
 function mqStart(code,asSide){if(!window.mqtt)return Promise.resolve(false);mqCode=code;mqLast=0;mqJoined=false;mqHostSeen=false;
- return new Promise(res=>{let ok=0,done=0;const fin=()=>{if(++done===BROKERS.length)res(ok>0)};
+ return new Promise(res=>{let ok=0,done=0,resolved=false;const fin=()=>{done++;if(!resolved&&(ok>0||done===BROKERS.length)){resolved=true;res(ok>0)}};
   BROKERS.forEach(url=>{let settled=false;try{const c=mqtt.connect(url,{clean:true,connectTimeout:7000,reconnectPeriod:2000,keepalive:20});
    const t=setTimeout(()=>{if(!settled){settled=true;try{c.end(true)}catch{}fin()}},8000);
    c.on('connect',()=>{if(settled)return;settled=true;clearTimeout(t);ok++;mqs.push(c);
@@ -483,12 +483,13 @@ function updateGuest(dt){if(!remoteState)return;const target=remoteState,previou
  if(s.event!==oldEvent){ann=s.message;annTime=1.2;fx(s.d.x,s.d.y,colors[s.d.last]||'#fff',s.message.includes('PUNTO')?40:12);beep(420,.09);if(s.message.includes('ULTIMATE'))shake=8}
  if(previousPhase!=='ended'&&s.phase==='ended')endGame();if(previousPhase==='ended'&&s.phase==='playing')$('endOverlay').hidden=true
 }
-function frame(now){const dt=Math.min(.033,(now-prev)/1000||.016);prev=now;flushMouse(now);collectActions();
+function frame(now){try{frameInner(now)}catch(e){console.error(e)}raf=requestAnimationFrame(frame)}
+function frameInner(now){const dt=Math.min(.033,(now-prev)/1000||.016);prev=now;flushMouse(now);collectActions();
  if(mode==='practice'||mode==='local'||mode==='online'&&side===0&&peer)simulate(dt);
  else if(mode==='online'&&side===1)updateGuest(dt);
  if(netRoom)readRemote();if(netRoom||pConn||mqs.length)sendNet(now);if(mqs.length)mqWatch()
  if(mode==='menu'||mode==='waiting'){s.d.x=600+Math.sin(now/1100)*142;s.d.y=325+Math.cos(now/850)*70;s.d.owner=-1;s.d.last=Math.sin(now/1100)>0?0:1;s.d.type='straight';s.p[0].y=325+Math.sin(now/1300)*35;s.p[1].y=325+Math.cos(now/1500)*35}
- render(dt);updateUI();pressed.clear();raf=requestAnimationFrame(frame)
+ render(dt);updateUI();pressed.clear()
 }
 function keyName(e){return e.code==='Space'?' ':e.key.toLowerCase()}
 function activeGame(){return mode==='practice'||mode==='local'||mode==='online'}
