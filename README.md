@@ -19,8 +19,8 @@ Duelo de discos 1 vs 1 en canchas de Cataluña y Europa. Juego web de código ab
 | ROCA | Muralla: círculo de atrape un 30% más grande, pero algo más lento |
 | CHISPA | Turbo: tiro recto un 18% más rápido y corre más |
 
-## Pistas
-Sants (Barcelona), Barceloneta, Barceloneta de noche, Girona, Girona de noche, Tarragona, Sants de noche, París, París de noche y Roma.
+## Pistas (todas con la misma cancha y medidas)
+Sants (Barcelona), Barceloneta, Barceloneta de noche, Girona, Girona de noche, Tarragona, Montserrat, París, París de noche y Roma.
 
 ## Controles
 WASD / flechas: mover · Q / clic izq.: recto · E / clic der.: vertical · R / rueda: efecto · V / clic izq.+der.: volea · F: ultimate · Espacio / Shift: dash · P o Esc: pausa

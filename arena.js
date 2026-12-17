@@ -14,12 +14,12 @@ const chOf=p=>CH[(p&&p.ch>=0&&p.ch<CH.length)?p.ch:0];
 // ---- Pistas ----
 const TRACKS=[
  {name:'Sants · Barcelona',src:'neighborhood-court-wide.webp'},
- {name:'Barceloneta · Barcelona',src:'track-barceloneta.webp',fl:[373,232],fr:[1290,232]},
- {name:'Barceloneta de noche',src:'track-barceloneta.webp',night:true,fl:[373,232],fr:[1290,232]},
- {name:'Girona',src:'track-girona.webp',fl:[220,432],fr:[1290,432],nl:[-5,801],nr:[1665,801]},
- {name:'Girona de noche',src:'track-girona.webp',night:true,fl:[220,432],fr:[1290,432],nl:[-5,801],nr:[1665,801]},
- {name:'Tarragona',src:'track-tarragona.webp',fl:[275,363],fr:[1420,363],nl:[0,801],nr:[1672,801]},
- {name:'Sants de noche',src:'neighborhood-court-wide.webp',night:true},
+ {name:'Barceloneta · Barcelona',src:'track-barceloneta.webp'},
+ {name:'Barceloneta de noche',src:'track-barceloneta.webp',night:true},
+ {name:'Girona',src:'track-girona.webp'},
+ {name:'Girona de noche',src:'track-girona.webp',night:true},
+ {name:'Tarragona',src:'track-tarragona.webp'},
+ {name:'Montserrat',src:'track-montserrat.webp'},
  {name:'París',src:'track-paris.webp'},
  {name:'París de noche',src:'track-paris.webp',night:true},
  {name:'Roma',src:'track-roma.webp'}];
