@@ -14,21 +14,21 @@ const chOf=p=>CH[(p&&p.ch>=0&&p.ch<CH.length)?p.ch:0];
 // ---- Pistas ----
 const TRACKS=[
  {name:'Sants · Barcelona',src:'neighborhood-court-wide.webp'},
- {name:'Barceloneta · Barcelona',src:'track-barceloneta.webp',fl:[373,223],fr:[1282,223]},
- {name:'Barceloneta de noche',src:'track-barceloneta.webp',night:true,fl:[373,223],fr:[1282,223]},
- {name:'Girona',src:'track-girona.webp',fl:[300,430],fr:[1355,430]},
- {name:'Girona de noche',src:'track-girona.webp',night:true,fl:[300,430],fr:[1355,430]},
- {name:'Tarragona',src:'track-tarragona.webp',fl:[375,361],fr:[1300,361]},
- {name:'Montserrat',src:'track-montserrat.webp',fl:[220,540],fr:[1453,540]},
+ {name:'Barceloneta · Barcelona',src:'track-barceloneta.webp',fl:[373,232],fr:[1290,232]},
+ {name:'Barceloneta de noche',src:'track-barceloneta.webp',night:true,fl:[373,232],fr:[1290,232]},
+ {name:'Girona',src:'track-girona.webp',fl:[220,432],fr:[1290,432],nl:[-5,801],nr:[1665,801]},
+ {name:'Girona de noche',src:'track-girona.webp',night:true,fl:[220,432],fr:[1290,432],nl:[-5,801],nr:[1665,801]},
+ {name:'Tarragona',src:'track-tarragona.webp',fl:[275,363],fr:[1420,363],nl:[0,801],nr:[1672,801]},
+ {name:'Sants de noche',src:'neighborhood-court-wide.webp',night:true},
  {name:'París',src:'track-paris.webp'},
  {name:'París de noche',src:'track-paris.webp',night:true},
  {name:'Roma',src:'track-roma.webp'}];
 let myChar=0,rivalChar=1,myTrack=0;try{const c=+localStorage.getItem('nr-char');if(c>=0&&c<CH.length)myChar=c;const r=+localStorage.getItem('nr-rival');if(localStorage.getItem('nr-rival')!==null&&r>=0&&r<CH.length)rivalChar=r;const t=+localStorage.getItem('nr-track');if(t>=0&&t<TRACKS.length)myTrack=t}catch{}
 const DIFF={facil:{name:'FÁCIL',react:[.75,1.2],move:.62,err:70,dash:.35,hold:1.6},normal:{name:'NORMAL',react:[.38,.72],move:.85,err:22,dash:.8,hold:1},dificil:{name:'DIFÍCIL',react:[.16,.34],move:1,err:0,dash:1,hold:.55}};let level='normal',aiErr=0;try{level=localStorage.getItem('nr-level')||'normal';if(!DIFF[level])level='normal'}catch{}
 function loadStats(){try{return JSON.parse(localStorage.getItem('nr-stats'))||{}}catch{return {}}}function saveStats(st){try{localStorage.setItem('nr-stats',JSON.stringify(st))}catch{}}
-let DISC_SPEED=.70,discLevel=40;try{const v=+localStorage.getItem('nr-speed');if(localStorage.getItem('nr-speed')!==null&&v>=0&&v<=100)discLevel=v}catch{}
-const speedOf=v=>.30+v/100;DISC_SPEED=speedOf(discLevel);
-function setSpeed(v){discLevel=clamp(Math.round(+v||0),0,100);DISC_SPEED=speedOf(discLevel);const el=$('discSpeed'),lab=$('speedVal');if(el&&+el.value!==discLevel)el.value=discLevel;if(lab)lab.textContent=discLevel;const rs=$('roomSpeed');if(rs)rs.textContent='Velocidad del disco: '+discLevel}
+let DISC_SPEED=.70,discLevel=40,mySpeed=40,rivalSpeed=null;try{const v=+localStorage.getItem('nr-speed');if(localStorage.getItem('nr-speed')!==null&&v>=0&&v<=100)discLevel=v}catch{}
+mySpeed=discLevel;const speedOf=v=>.30+v/100;DISC_SPEED=speedOf(discLevel);
+function setSpeed(v){mySpeed=clamp(Math.round(+v||0),0,100);discLevel=rivalSpeed==null?mySpeed:Math.round((mySpeed+rivalSpeed)/2);DISC_SPEED=speedOf(discLevel);const el=$('discSpeed'),lab=$('speedVal');if(el&&+el.value!==mySpeed)el.value=mySpeed;if(lab)lab.textContent=mySpeed;const rs=$('roomSpeed');if(rs)rs.textContent='Velocidad del disco: '+discLevel}
 const STRAIGHT_BOOST=1.20,CATCH_RADIUS=56*Math.sqrt(.90),DASH_CATCH_RADIUS=74*Math.sqrt(.90);
 const catchRadius=p=>(p.dash>0?DASH_CATCH_RADIUS:CATCH_RADIUS)*chOf(p).catchR;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),rand=(a,b)=>a+Math.random()*(b-a),len=(x,y)=>Math.hypot(x,y);
@@ -162,7 +162,7 @@ function fieldPoly(c,t1,u1,t2,u2,fill,stroke,width=2){path(c,[ground(t1,u1),grou
 function strokeField(c,t1,u1,t2,u2,col,width=2){pline(c,ground(t1,u1),ground(t2,u2),col,width)}
 const bg=document.createElement('canvas');bg.width=W;bg.height=H;
 let backdrop=new Image(),artReady=false,curTrack=-1;const trackImgs={};
-function setTrack(t){t=(t>=0&&t<TRACKS.length)?t:0;curTrack=t;{const C=TRACKS[t];HOM=fitCourt(C.fl?{...COURT,farLeft:C.fl,farRight:C.fr}:COURT)}const src=TRACKS[t].src;let im=trackImgs[src];if(!im){im=new Image();im.src=src;trackImgs[src]=im}backdrop=im;artReady=im.complete&&im.naturalWidth>0;if(!artReady)im.addEventListener('load',()=>{if(backdrop===im){artReady=true;paintCourt(cachedView)}},{once:true});const lab=$('arenaName');if(lab)lab.textContent=TRACKS[t].name.toUpperCase();paintCourt(cachedView<0?0:cachedView)}
+function setTrack(t){t=(t>=0&&t<TRACKS.length)?t:0;curTrack=t;{const C=TRACKS[t];HOM=fitCourt(C.fl?{...COURT,farLeft:C.fl,farRight:C.fr,...(C.nl?{nearLeft:C.nl,nearRight:C.nr}:{})}:COURT)}const src=TRACKS[t].src;let im=trackImgs[src];if(!im){im=new Image();im.src=src;trackImgs[src]=im}backdrop=im;artReady=im.complete&&im.naturalWidth>0;if(!artReady)im.addEventListener('load',()=>{if(backdrop===im){artReady=true;paintCourt(cachedView)}},{once:true});const lab=$('arenaName');if(lab)lab.textContent=TRACKS[t].name.toUpperCase();paintCourt(cachedView<0?0:cachedView)}
 let cachedView=0;
 function rng(seed){let n=seed;return()=>{n=(n*1664525+1013904223)>>>0;return n/4294967296}}
 function fallbackArt(c){
@@ -354,7 +354,7 @@ function comicFx(){
  ctx.restore()
 }
 function mangaBanner(text){
- const large=text.includes('ULTIMATE')||text.includes('PUNTO')||text.includes('JUGAR')||text.includes('REVANCHA')||text.includes('DESCONECTADO')||text.includes('PAUSAR');
+ const large=text.includes('ULTIMATE')||text.includes('PUNTO')||text.includes('JUGAR')||text.includes('REVANCHA')||text.includes('DESCONECTADO')||text.includes('PAUSAR')||text.includes('VELOCIDAD');
  const fade=Math.min(1,annTime*4);
  if(!large){
   // Avisos pequeños (rebote, atrapado, tiros): discretos, abajo a la derecha y semitransparentes.
@@ -397,7 +397,7 @@ function makeCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';for(let 
 function inviteUrl(code){const u=new URL(location.href);u.hash='sala-'+code.toLowerCase();return u.href}
 function remoteJoined(){peer=true;status('ONLINE · CONECTADO',true);if(side===0&&mode==='waiting')beginOnlineHost();if(side===1)$('waitingText').textContent='Conectado. Empezando…'}
 function remoteGone(){peer=false;remoteInput={};remoteActionSeq=0;status('RIVAL DESCONECTADO',false);if(mode==='online'){ann='RIVAL DESCONECTADO';annTime=2;paused=false}if(mode==='online'){mode='waiting';s=initial();remoteState=null;$('endOverlay').hidden=true;$('menu').hidden=false;$('lobbyHome').hidden=true;$('roomWait').hidden=false;$('waitingText').textContent=side===0?'Tu rival se ha ido. Esperando a que vuelva…':'El anfitrión se ha ido.'}}
-function handleRemote(pr){if(!pr||typeof pr!=='object')return;if(side===1&&typeof pr.sp==='number'){const v=clamp(Math.round(pr.sp),0,100);if(v!==discLevel){discLevel=v;DISC_SPEED=speedOf(v);$('roomSpeed').textContent='Velocidad del disco: '+v+' (la elige el anfitrión)'}}if(side===0&&pr.r==='g'&&pr.in)acceptInput(pr.in);else if(side===1&&pr.r==='h'&&pr.st)acceptState(pr.st)}
+function handleRemote(pr){if(!pr||typeof pr!=='object')return;if(side===1&&typeof pr.sp==='number'){const v=clamp(Math.round(pr.sp),0,100);if(v!==discLevel){discLevel=v;DISC_SPEED=speedOf(v);$('roomSpeed').textContent='Velocidad media: '+v+' (tú votaste '+mySpeed+')';ann='VELOCIDAD MEDIA: '+v+' (TÚ '+mySpeed+')';annTime=2.2}}if(side===0&&pr.r==='g'&&pr.in)acceptInput(pr.in);else if(side===1&&pr.r==='h'&&pr.st)acceptState(pr.st)}
 function onRoomPeers(){if(!netRoom)return;const others=netRoom.peers().filter(p=>!p.sameTab&&p.kind==='viewer'&&p.presence&&(p.presence.r==='h'||p.presence.r==='g'));
  const want=side===0?'g':'h';const o=others.find(p=>p.presence.r===want)||null;
  if(o&&!otherPeer){otherPeer=o.peer;remoteJoined()}
@@ -419,16 +419,16 @@ function peerJoin(code,asSide){return new Promise((resolve,reject)=>{let done=fa
   else{const c=p.connect(PEER_PREFIX+code.toLowerCase(),{serialization:'json',reliable:true});c.on('data',d=>{if(d&&d.r==='full')fail('La sala está llena.')});c.on('open',()=>{setTimeout(()=>{if(done)return;clearTimeout(timer);done=true;pPeer=p;pConn=c;bindConn(c);resolve()},250)})}
  })})}
 
-function acceptInput(data){if(!data||typeof data!=='object')return;if(typeof data.ch==='number'&&data.ch>=0&&data.ch<CH.length&&s.p[1].ch!==data.ch){s.p[1].ch=data.ch}if((data.seq||0)<(remoteInput.seq||0))return;remoteInput=data;lastRemote=Date.now();if(s.phase==='ended'&&(data.actions||[]).some(a=>a.seq>remoteActionSeq&&a.action==='rematch')){remoteActionSeq=Math.max(...data.actions.map(a=>a.seq));resetMatch()}}
+function acceptInput(data){if(!data||typeof data!=='object')return;if(typeof data.ch==='number'&&data.ch>=0&&data.ch<CH.length&&s.p[1].ch!==data.ch){s.p[1].ch=data.ch}if(typeof data.sv==='number'&&data.sv>=0&&data.sv<=100&&Math.round(data.sv)!==rivalSpeed){rivalSpeed=Math.round(data.sv);discLevel=Math.round((mySpeed+rivalSpeed)/2);DISC_SPEED=speedOf(discLevel);$('matchMode').textContent='PARTIDA ONLINE · VEL '+discLevel;ann='VELOCIDAD MEDIA: '+discLevel+' (TÚ '+mySpeed+' · RIVAL '+rivalSpeed+')';annTime=2.2}if((data.seq||0)<(remoteInput.seq||0))return;remoteInput=data;lastRemote=Date.now();if(s.phase==='ended'&&(data.actions||[]).some(a=>a.seq>remoteActionSeq&&a.action==='rematch')){remoteActionSeq=Math.max(...data.actions.map(a=>a.seq));resetMatch()}}
 function acceptState(data){if(!data||!Array.isArray(data.p)||!data.d||!Array.isArray(data.score))return;if(remoteState&&data.seq<remoteState.seq)return;remoteState=data;receivedAt=performance.now();
  if(mode==='waiting'){mode='online';$('menu').hidden=true;$('matchMode').textContent='PARTIDA ONLINE · VEL '+discLevel;$('p1Tag').textContent='RIVAL';$('p2Tag').textContent='TÚ';s=structuredClone(data);ann='¡A JUGAR!';annTime=1.3}
  if(data.phase==='ended'&&s.phase!=='ended'){s=structuredClone(data);endGame()}if(data.phase==='playing'&&s.phase==='ended')$('endOverlay').hidden=true
 }
-let seq=0;function packet(){if(side===0)return {...s,seq:++seq};const {x,y}=getInput(0);return {ch:myChar,x,y,actions:actionQueue.filter(a=>Date.now()-a.time<1800),seq:++seq}}
+let seq=0;function packet(){if(side===0)return {...s,seq:++seq};const {x,y}=getInput(0);return {ch:myChar,sv:mySpeed,x,y,actions:actionQueue.filter(a=>Date.now()-a.time<1800),seq:++seq}}
 function collectActions(){if(mode==='online'&&side===1){const a=getInput(0);for(const action of a.acts)queueAction(action)}actionQueue=actionQueue.filter(a=>Date.now()-a.time<1800)}
 function queueAction(action){actionQueue.push({action,seq:++actionSeq,time:Date.now()})}
 function beginOnlineHost(){startGame('online');side=0;status('ONLINE · CONECTADO',true)}
-function openRoom(data){room=data;side=data.side;mode='waiting';peer=false;otherPeer=null;lastOtherUpdate=0;remoteInput={};remoteState=null;remoteActionSeq=0;actionSeq=0;actionQueue=[];seq=0;s=initial();$('lobbyHome').hidden=true;$('roomWait').hidden=false;$('roomCode').textContent=room.code;$('roomSpeed').textContent=side===0?'Velocidad del disco: '+discLevel:'Velocidad del disco: la elige el anfitrión';document.activeElement?.blur?.();$('waitingText').textContent=side===0?'Pasa el enlace o el código a tu amigo.':'Buscando al anfitrión de la sala…';$('menuError').textContent='';status('ESPERANDO RIVAL',false)}
+function openRoom(data){room=data;side=data.side;mode='waiting';peer=false;otherPeer=null;lastOtherUpdate=0;remoteInput={};remoteState=null;remoteActionSeq=0;actionSeq=0;actionQueue=[];seq=0;s=initial();$('lobbyHome').hidden=true;$('roomWait').hidden=false;$('roomCode').textContent=room.code;rivalSpeed=null;discLevel=mySpeed;DISC_SPEED=speedOf(mySpeed);$('roomSpeed').textContent='Tu voto de velocidad: '+mySpeed+' · se jugará a la media de los dos';document.activeElement?.blur?.();$('waitingText').textContent=side===0?'Pasa el enlace o el código a tu amigo.':'Buscando al anfitrión de la sala…';$('menuError').textContent='';status('ESPERANDO RIVAL',false)}
 async function enterRoom(code,asSide){const btn=$(asSide===0?'create':'join');btn.disabled=true;$('menuError').textContent='Conectando…';try{
  if(window.Peer){let tries=0;while(true){try{await peerJoin(code,asSide);break}catch(e){if(e.message==='CODE_TAKEN'&&asSide===0&&tries++<4){code=makeCode();continue}if(e.message==='CODE_TAKEN')throw Error('No se pudo crear la sala, prueba otra vez.');throw e}}openRoom({code,side:asSide});if(pConn)remoteJoined();lastNet=0;sendNet(performance.now());return}
  const api=await getRoomApi();if(!api)throw Error('El modo online no está disponible aquí. Tienes que haber iniciado sesión en Claude y tener acceso al juego.');
@@ -437,7 +437,7 @@ async function enterRoom(code,asSide){const btn=$(asSide===0?'create':'join');bt
  catch(e){$('menuError').textContent=e.message||'No se pudo conectar.'}finally{btn.disabled=false}}
 async function createRoom(){if(room)return;await enterRoom(makeCode(),0)}
 async function joinRoom(){if(room)return;let code=$('roomInput').value.trim().toUpperCase().replace(/^SALA-/,'');if(!/^[A-Z0-9]{6}$/.test(code)){$('menuError').textContent='Introduce el código de 6 caracteres.';return}await enterRoom(code,1)}
-function leave(){try{pConn?.close()}catch{}try{pPeer?.destroy()}catch{}pConn=null;pPeer=null;const r=netRoom;room=null;netRoom=null;peer=false;otherPeer=null;roomUnsubs.forEach(u=>{try{u()}catch{}});roomUnsubs=[];if(r)r.leave().catch(()=>{});if(location.hash.startsWith('#sala-'))history.replaceState(null,'',location.pathname+location.search);showMenu()}
+function leave(){rivalSpeed=null;discLevel=mySpeed;DISC_SPEED=speedOf(mySpeed);try{pConn?.close()}catch{}try{pPeer?.destroy()}catch{}pConn=null;pPeer=null;const r=netRoom;room=null;netRoom=null;peer=false;otherPeer=null;roomUnsubs.forEach(u=>{try{u()}catch{}});roomUnsubs=[];if(r)r.leave().catch(()=>{});if(location.hash.startsWith('#sala-'))history.replaceState(null,'',location.pathname+location.search);showMenu()}
 function updateGuest(dt){if(!remoteState)return;const target=remoteState,previousPhase=s.phase,oldEvent=s.event;const extrap=Math.min(.10,(performance.now()-receivedAt)/1000);
  // interpolate remote snapshots, while retaining slightly extrapolated motion for the disc.
  for(let i=0;i<2;i++){let old=s.p[i],p=target.p[i];s.p[i]={...p,x:old.x+(p.x-old.x)*Math.min(1,dt*22),y:old.y+(p.y-old.y)*Math.min(1,dt*22)}}

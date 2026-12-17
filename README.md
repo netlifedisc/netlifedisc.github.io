@@ -2,7 +2,7 @@
 
 Duelo de discos 1 vs 1 en canchas de Cataluña y Europa. Juego web de código abierto (licencia MIT).
 
-**Jugar:** https://gerard98vr.github.io/netlife-disc/
+**Jugar:** https://netlifedisc.github.io/
 
 ## Modos
 - **Online sin cuenta:** uno pulsa *CREAR SALA ONLINE*, pasa el código (o el enlace de invitación) y el otro pulsa *UNIRSE*. Conexión directa entre navegadores (PeerJS).
@@ -20,7 +20,7 @@ Duelo de discos 1 vs 1 en canchas de Cataluña y Europa. Juego web de código ab
 | CHISPA | Turbo: tiro recto un 18% más rápido y corre más |
 
 ## Pistas
-Sants (Barcelona), Barceloneta, Barceloneta de noche, Girona, Girona de noche, Tarragona, Montserrat, París, París de noche y Roma.
+Sants (Barcelona), Barceloneta, Barceloneta de noche, Girona, Girona de noche, Tarragona, Sants de noche, París, París de noche y Roma.
 
 ## Controles
 WASD / flechas: mover · Q / clic izq.: recto · E / clic der.: vertical · R / rueda: efecto · V / clic izq.+der.: volea · F: ultimate · Espacio / Shift: dash · P o Esc: pausa
