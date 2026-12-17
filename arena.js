@@ -395,23 +395,40 @@ function closeRTC(){}
 async function getRoomApi(){if(roomApi||roomApiTried)return roomApi;roomApiTried=true;try{roomApi=await Promise.race([window.claude?.use?.('room'),new Promise(r=>setTimeout(()=>r(null),15000))])||null}catch{roomApi=null}if(!roomApi)roomApiTried=false;return roomApi}
 function makeCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let c='';for(let i=0;i<6;i++)c+=a[Math.floor(Math.random()*a.length)];return c}
 function inviteUrl(code){const u=new URL(location.href);u.hash='sala-'+code.toLowerCase();return u.href}
-function remoteJoined(){peer=true;status('ONLINE · CONECTADO',true);if(side===0&&mode==='waiting')beginOnlineHost();if(side===1)$('waitingText').textContent='Conectado. Empezando…'}
-function remoteGone(){peer=false;remoteInput={};remoteActionSeq=0;status('RIVAL DESCONECTADO',false);if(mode==='online'){ann='RIVAL DESCONECTADO';annTime=2;paused=false}if(mode==='online'){mode='waiting';s=initial();remoteState=null;$('endOverlay').hidden=true;$('menu').hidden=false;$('lobbyHome').hidden=true;$('roomWait').hidden=false;$('waitingText').textContent=side===0?'Tu rival se ha ido. Esperando a que vuelva…':'El anfitrión se ha ido.'}}
-function handleRemote(pr){if(!pr||typeof pr!=='object')return;if(side===1&&typeof pr.sp==='number'){const v=clamp(Math.round(pr.sp),0,100);if(v!==discLevel){discLevel=v;DISC_SPEED=speedOf(v);$('roomSpeed').textContent='Velocidad media: '+v+' (tú votaste '+mySpeed+')';ann='VELOCIDAD MEDIA: '+v+' (TÚ '+mySpeed+')';annTime=2.2}}if(side===0&&pr.r==='g'&&pr.in)acceptInput(pr.in);else if(side===1&&pr.r==='h'&&pr.st)acceptState(pr.st)}
+function remoteJoined(){if(peer&&mode==='online')return;peer=true;status('ONLINE · CONECTADO',true);if(mode==='waiting')showLobby()}
+function remoteGone(){meReady=false;rivalReady=false;rivalCh=null;const lb=$('roomLobby');if(lb)lb.hidden=true;peer=false;remoteInput={};remoteActionSeq=0;status('RIVAL DESCONECTADO',false);if(mode==='online'){ann='RIVAL DESCONECTADO';annTime=2;paused=false}if(mode==='online'){mode='waiting';s=initial();remoteState=null;$('endOverlay').hidden=true;$('menu').hidden=false;$('lobbyHome').hidden=true;$('roomWait').hidden=false;$('waitingText').textContent=side===0?'Tu rival se ha ido. Esperando a que vuelva…':'El anfitrión se ha ido.'}}
+function handleRemote(pr){if(!pr||typeof pr!=='object')return;if(side===1&&pr.lb&&typeof pr.lb==='object'){const L=pr.lb;if(typeof L.ch==='number'&&L.ch>=0&&L.ch<CH.length)rivalCh=L.ch;rivalReady=!!L.rd;if(typeof L.sv==='number'&&L.sv>=0&&L.sv<=100){rivalSpeed=Math.round(L.sv);discLevel=Math.round((mySpeed+rivalSpeed)/2);DISC_SPEED=speedOf(discLevel)}renderLobby()}if(side===1&&typeof pr.sp==='number'){const v=clamp(Math.round(pr.sp),0,100);if(v!==discLevel){discLevel=v;DISC_SPEED=speedOf(v);$('roomSpeed').textContent='';ann='VELOCIDAD MEDIA: '+v+' (TÚ '+mySpeed+')';annTime=2.2}}if(side===0&&pr.r==='g'&&pr.in)acceptInput(pr.in);else if(side===1&&pr.r==='h'&&pr.st)acceptState(pr.st)}
 function onRoomPeers(){if(!netRoom)return;const others=netRoom.peers().filter(p=>!p.sameTab&&p.kind==='viewer'&&p.presence&&(p.presence.r==='h'||p.presence.r==='g'));
  const want=side===0?'g':'h';const o=others.find(p=>p.presence.r===want)||null;
  if(o&&!otherPeer){otherPeer=o.peer;remoteJoined()}
  else if(!o&&otherPeer){otherPeer=null;remoteGone()}
 }function readRemote(){if(!netRoom||!otherPeer)return;const o=netRoom.peers().find(p=>p.peer===otherPeer);if(!o||o.updatedAt===lastOtherUpdate)return;lastOtherUpdate=o.updatedAt;handleRemote(o.presence)}
-function netMsg(){if(side===0)return {r:'h',code:room.code,sp:discLevel,st:mode==='online'?JSON.parse(JSON.stringify(packet(),(k,v)=>typeof v==='number'?Math.round(v*100)/100:v)):null};return {r:'g',code:room.code,in:mode==='online'||mode==='waiting'?packet():null}}
-function sendNet(now){if(now-lastNet<33)return;if(netRoom){lastNet=now;netRoom.presence(netMsg()).catch(()=>{})}else if(pConn&&pConn.open){lastNet=now;try{pConn.send(netMsg())}catch{}}}
+function netMsg(){if(side===0)return {r:'h',code:room.code,sp:discLevel,lb:{ch:myChar,sv:mySpeed,rd:meReady},st:mode==='online'?JSON.parse(JSON.stringify(packet(),(k,v)=>typeof v==='number'?Math.round(v*100)/100:v)):null};return {r:'g',code:room.code,in:mode==='online'||mode==='waiting'?packet():null}}
+function sendNet(now){if(now-lastNet<33)return;if(netRoom){lastNet=now;netRoom.presence(netMsg()).catch(()=>{})}else if(pConn&&pConn.open){lastNet=now;try{pConn.send(netMsg())}catch{}}else if(mqs.length&&now-lastNet>=50){lastNet=now;mqSend(netMsg())}}
 // ---- PeerJS: online sin cuenta, solo con el código (conexión directa entre navegadores) ----
-let pPeer=null,pConn=null;
+let pPeer=null,pConn=null,pAttempt=null,meReady=false,rivalReady=false,rivalCh=null;
+let mqs=[],mqCode=null,mqLast=0,mqJoined=false,mqHostSeen=false;
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const MQT=(code,k)=>'netlifedisc/v2/'+code.toLowerCase()+'/'+k;
+function mqStart(code,asSide){if(!window.mqtt)return Promise.resolve(false);mqCode=code;mqLast=0;mqJoined=false;mqHostSeen=false;
+ return new Promise(res=>{let ok=0,done=0;const fin=()=>{if(++done===BROKERS.length)res(ok>0)};
+  BROKERS.forEach(url=>{let settled=false;try{const c=mqtt.connect(url,{clean:true,connectTimeout:7000,reconnectPeriod:2000,keepalive:20});
+   const t=setTimeout(()=>{if(!settled){settled=true;try{c.end(true)}catch{}fin()}},8000);
+   c.on('connect',()=>{if(settled)return;settled=true;clearTimeout(t);ok++;mqs.push(c);
+    c.subscribe([MQT(code,asSide===0?'g':'h'),MQT(code,'host')]);
+    if(asSide===0)c.publish(MQT(code,'host'),JSON.stringify({alive:1,t:Date.now()}),{retain:true});fin()});
+   c.on('message',(topic,buf)=>{let d;try{d=JSON.parse(buf.toString())}catch{return}
+    if(topic.endsWith('/host')){if(d&&d.alive)mqHostSeen=true;return}
+    mqLast=Date.now();if(!mqJoined&&!(pConn&&pConn.open)){mqJoined=true;remoteJoined()}if(!(pConn&&pConn.open))handleRemote(d)});
+   c.on('error',()=>{})}catch{if(!settled){settled=true;fin()}}})})}
+function mqSend(msg){if(!mqs.length)return;const topic=MQT(mqCode,side===0?'h':'g'),payload=JSON.stringify(msg);for(const c of mqs){try{if(c.connected)c.publish(topic,payload,{qos:0})}catch{}}}
+function mqStop(){for(const c of mqs){try{if(side===0&&mqCode)c.publish(MQT(mqCode,'host'),'',{retain:true});c.end(true)}catch{}}mqs=[];mqCode=null;mqJoined=false}
+function mqWatch(){if(mqJoined&&!(pConn&&pConn.open)&&mqLast&&Date.now()-mqLast>5000){mqJoined=false;remoteGone()}}
 const PEER_PREFIX='neonrift-v1-';
 function peerOpts(){const q=new URLSearchParams(location.search);const h=q.get('peerhost');return h?{host:h,port:+(q.get('peerport')||9000),path:q.get('peerpath')||'/',secure:q.get('peersecure')==='1',debug:0}:{debug:0}}
 function bindConn(c){c.on('data',d=>handleRemote(d));c.on('close',()=>{if(pConn===c){pConn=null;remoteGone()}});c.on('error',()=>{})}
 function peerJoin(code,asSide){return new Promise((resolve,reject)=>{let done=false;const fail=m=>{if(done)return;done=true;try{p.destroy()}catch{}reject(Error(m))};
- const p=asSide===0?new Peer(PEER_PREFIX+code.toLowerCase(),peerOpts()):new Peer(peerOpts());
+ const p=pAttempt=asSide===0?new Peer(PEER_PREFIX+code.toLowerCase(),peerOpts()):new Peer(peerOpts());
  const timer=setTimeout(()=>fail('No se pudo conectar. Revisa tu internet o el código.'),15000);
  p.on('error',e=>{if(e.type==='unavailable-id')return fail('CODE_TAKEN');if(e.type==='peer-unavailable'){if(!done)return fail('No existe ninguna sala con ese código.');$('waitingText').textContent='La sala ya no existe.';return}if(!done)fail('Error de conexión ('+e.type+').')});
  p.on('disconnected',()=>{try{if(!p.destroyed)p.reconnect()}catch{}});
@@ -419,25 +436,43 @@ function peerJoin(code,asSide){return new Promise((resolve,reject)=>{let done=fa
   else{const c=p.connect(PEER_PREFIX+code.toLowerCase(),{serialization:'json',reliable:true});c.on('data',d=>{if(d&&d.r==='full')fail('La sala está llena.')});c.on('open',()=>{setTimeout(()=>{if(done)return;clearTimeout(timer);done=true;pPeer=p;pConn=c;bindConn(c);resolve()},250)})}
  })})}
 
-function acceptInput(data){if(!data||typeof data!=='object')return;if(typeof data.ch==='number'&&data.ch>=0&&data.ch<CH.length&&s.p[1].ch!==data.ch){s.p[1].ch=data.ch}if(typeof data.sv==='number'&&data.sv>=0&&data.sv<=100&&Math.round(data.sv)!==rivalSpeed){rivalSpeed=Math.round(data.sv);discLevel=Math.round((mySpeed+rivalSpeed)/2);DISC_SPEED=speedOf(discLevel);$('matchMode').textContent='PARTIDA ONLINE · VEL '+discLevel;ann='VELOCIDAD MEDIA: '+discLevel+' (TÚ '+mySpeed+' · RIVAL '+rivalSpeed+')';annTime=2.2}if((data.seq||0)<(remoteInput.seq||0))return;remoteInput=data;lastRemote=Date.now();if(s.phase==='ended'&&(data.actions||[]).some(a=>a.seq>remoteActionSeq&&a.action==='rematch')){remoteActionSeq=Math.max(...data.actions.map(a=>a.seq));resetMatch()}}
+function acceptInput(data){if(!data||typeof data!=='object')return;if(typeof data.ch==='number'&&data.ch>=0&&data.ch<CH.length)rivalCh=data.ch;rivalReady=!!data.rd;if(typeof data.ch==='number'&&data.ch>=0&&data.ch<CH.length&&s.p[1].ch!==data.ch){s.p[1].ch=data.ch}if(typeof data.sv==='number'&&data.sv>=0&&data.sv<=100&&Math.round(data.sv)!==rivalSpeed){rivalSpeed=Math.round(data.sv);discLevel=Math.round((mySpeed+rivalSpeed)/2);DISC_SPEED=speedOf(discLevel);$('matchMode').textContent='PARTIDA ONLINE · VEL '+discLevel;ann='VELOCIDAD MEDIA: '+discLevel+' (TÚ '+mySpeed+' · RIVAL '+rivalSpeed+')';annTime=2.2}renderLobby();checkStart();if((data.seq||0)<(remoteInput.seq||0))return;remoteInput=data;lastRemote=Date.now();if(s.phase==='ended'&&(data.actions||[]).some(a=>a.seq>remoteActionSeq&&a.action==='rematch')){remoteActionSeq=Math.max(...data.actions.map(a=>a.seq));resetMatch()}}
 function acceptState(data){if(!data||!Array.isArray(data.p)||!data.d||!Array.isArray(data.score))return;if(remoteState&&data.seq<remoteState.seq)return;remoteState=data;receivedAt=performance.now();
  if(mode==='waiting'){mode='online';$('menu').hidden=true;$('matchMode').textContent='PARTIDA ONLINE · VEL '+discLevel;$('p1Tag').textContent='RIVAL';$('p2Tag').textContent='TÚ';s=structuredClone(data);ann='¡A JUGAR!';annTime=1.3}
  if(data.phase==='ended'&&s.phase!=='ended'){s=structuredClone(data);endGame()}if(data.phase==='playing'&&s.phase==='ended')$('endOverlay').hidden=true
 }
-let seq=0;function packet(){if(side===0)return {...s,seq:++seq};const {x,y}=getInput(0);return {ch:myChar,sv:mySpeed,x,y,actions:actionQueue.filter(a=>Date.now()-a.time<1800),seq:++seq}}
+let seq=0;function packet(){if(side===0)return {...s,seq:++seq};const {x,y}=getInput(0);return {ch:myChar,sv:mySpeed,rd:meReady,x,y,actions:actionQueue.filter(a=>Date.now()-a.time<1800),seq:++seq}}
 function collectActions(){if(mode==='online'&&side===1){const a=getInput(0);for(const action of a.acts)queueAction(action)}actionQueue=actionQueue.filter(a=>Date.now()-a.time<1800)}
 function queueAction(action){actionQueue.push({action,seq:++actionSeq,time:Date.now()})}
-function beginOnlineHost(){startGame('online');side=0;status('ONLINE · CONECTADO',true)}
-function openRoom(data){room=data;side=data.side;mode='waiting';peer=false;otherPeer=null;lastOtherUpdate=0;remoteInput={};remoteState=null;remoteActionSeq=0;actionSeq=0;actionQueue=[];seq=0;s=initial();$('lobbyHome').hidden=true;$('roomWait').hidden=false;$('roomCode').textContent=room.code;rivalSpeed=null;discLevel=mySpeed;DISC_SPEED=speedOf(mySpeed);$('roomSpeed').textContent='Tu voto de velocidad: '+mySpeed+' · se jugará a la media de los dos';document.activeElement?.blur?.();$('waitingText').textContent=side===0?'Pasa el enlace o el código a tu amigo.':'Buscando al anfitrión de la sala…';$('menuError').textContent='';status('ESPERANDO RIVAL',false)}
+function beginOnlineHost(){startGame('online');side=0;if(rivalCh!=null)s.p[1].ch=rivalCh;applyChars();status('ONLINE · CONECTADO',true)}
+function showLobby(){const lb=$('roomLobby');if(!lb)return;lb.hidden=false;$('roomSpeed').textContent='';{const w=document.querySelector('#roomWait .waiting');if(w)w.textContent='SALA';}$('waitingText').textContent='¡Tu rival ha entrado! Elegid personaje y velocidad y pulsad LISTO.';renderLobby()}
+function renderLobby(){const lb=$('roomLobby');if(!lb||lb.hidden)return;refreshPickers();
+ const rc=rivalCh!=null?CH[rivalCh]:null;$('rivalLobby').textContent='Rival: '+(rc?rc.name+' ('+rc.ab+')':'eligiendo…')+' · velocidad '+(rivalSpeed!=null?rivalSpeed:'…')+' · '+(rivalReady?'✔ LISTO':'eligiendo…');
+ $('avgLobby').textContent='Se jugará a velocidad '+(rivalSpeed!=null?Math.round((mySpeed+rivalSpeed)/2):mySpeed)+' (media de los dos votos)';
+ const b=$('readyBtn');b.textContent=meReady?'✔ LISTO — esperando al rival':'¡LISTO!';b.classList.toggle('on',meReady)}
+function checkStart(){if(side===0&&mode==='waiting'&&peer&&meReady&&rivalReady)beginOnlineHost()}
+function openRoom(data){{const w=document.querySelector('#roomWait .waiting');if(w)w.textContent='ESPERANDO A TU RIVAL';}meReady=false;rivalReady=false;rivalCh=null;{const lb=$('roomLobby');if(lb)lb.hidden=true}room=data;side=data.side;mode='waiting';peer=false;otherPeer=null;lastOtherUpdate=0;remoteInput={};remoteState=null;remoteActionSeq=0;actionSeq=0;actionQueue=[];seq=0;s=initial();$('lobbyHome').hidden=true;$('roomWait').hidden=false;$('roomCode').textContent=room.code;rivalSpeed=null;discLevel=mySpeed;DISC_SPEED=speedOf(mySpeed);$('roomSpeed').textContent='';document.activeElement?.blur?.();$('waitingText').textContent=side===0?'Pasa el enlace o el código a tu amigo.':'Buscando al anfitrión de la sala…';$('menuError').textContent='';status('ESPERANDO RIVAL',false)}
 async function enterRoom(code,asSide){const btn=$(asSide===0?'create':'join');btn.disabled=true;$('menuError').textContent='Conectando…';try{
- if(window.Peer){let tries=0;while(true){try{await peerJoin(code,asSide);break}catch(e){if(e.message==='CODE_TAKEN'&&asSide===0&&tries++<4){code=makeCode();continue}if(e.message==='CODE_TAKEN')throw Error('No se pudo crear la sala, prueba otra vez.');throw e}}openRoom({code,side:asSide});if(pConn)remoteJoined();lastNet=0;sendNet(performance.now());return}
+ if(window.Peer||window.mqtt){
+  if(asSide===0){let peerOk=false;if(window.Peer){let tries=0;while(true){try{await peerJoin(code,0);peerOk=true;break}catch(e){if(e.message==='CODE_TAKEN'&&tries++<4){code=makeCode();continue}break}}}
+   const relayOk=await mqStart(code,0);if(!peerOk&&!relayOk)throw Error('No se pudo crear la sala. Revisa tu conexión a internet.');
+   openRoom({code,side:0});lastNet=0;return}
+  // invitado: primero conexión directa (rápida); si en 6 s no conecta, por el servidor de respaldo
+  side=1;$('menuError').textContent='Conectando con la sala '+code+'…';
+  const relayP=mqStart(code,1);let direct=false;
+  if(window.Peer){try{await Promise.race([peerJoin(code,1),new Promise((_,r)=>setTimeout(()=>r(Error('timeout')),6000))]);direct=true}catch(e){try{pAttempt?.destroy()}catch{}pAttempt=null;pPeer=null;pConn=null}}
+  const relayOk=await relayP;
+  if(!direct){if(!relayOk)throw Error('No se pudo conectar. Revisa tu conexión a internet.');await new Promise(r=>setTimeout(r,2500));if(!mqHostSeen&&!mqJoined){mqStop();throw Error('No existe ninguna sala con el código '+code+'. Revisa que esté bien escrito.')}}
+  openRoom({code,side:1});if(direct)remoteJoined();else if(mqJoined)remoteJoined();lastNet=0;sendNet(performance.now());
+  if(!direct)setTimeout(()=>{if(room&&!peer)$('waitingText').textContent='Conectado a la sala. Esperando al anfitrión…'},300);
+  return}
  const api=await getRoomApi();if(!api)throw Error('El modo online no está disponible aquí. Tienes que haber iniciado sesión en Claude y tener acceso al juego.');
  const r=await api.join('nr-'+code.toLowerCase());netRoom=r;roomUnsubs.push(r.onPeers(onRoomPeers,e=>{$('menuError').textContent='Conexión perdida ('+e.code+')'}));
  openRoom({code,side:asSide});lastNet=0;sendNet(performance.now());setTimeout(()=>{if(asSide===1&&!otherPeer&&room&&room.code===code)$('waitingText').textContent='Nadie ha creado la sala '+code+' todavía. Esperando…'},6000)}
  catch(e){$('menuError').textContent=e.message||'No se pudo conectar.'}finally{btn.disabled=false}}
 async function createRoom(){if(room)return;await enterRoom(makeCode(),0)}
-async function joinRoom(){if(room)return;let code=$('roomInput').value.trim().toUpperCase().replace(/^SALA-/,'');if(!/^[A-Z0-9]{6}$/.test(code)){$('menuError').textContent='Introduce el código de 6 caracteres.';return}await enterRoom(code,1)}
-function leave(){rivalSpeed=null;discLevel=mySpeed;DISC_SPEED=speedOf(mySpeed);try{pConn?.close()}catch{}try{pPeer?.destroy()}catch{}pConn=null;pPeer=null;const r=netRoom;room=null;netRoom=null;peer=false;otherPeer=null;roomUnsubs.forEach(u=>{try{u()}catch{}});roomUnsubs=[];if(r)r.leave().catch(()=>{});if(location.hash.startsWith('#sala-'))history.replaceState(null,'',location.pathname+location.search);showMenu()}
+async function joinRoom(){if(room)return;let raw=$('roomInput').value.trim();const mm=raw.match(/sala-([a-z0-9]{6})/i);let code=(mm?mm[1]:raw).toUpperCase().replace(/[^A-Z0-9]/g,'');if(!/^[A-Z0-9]{6}$/.test(code)){$('menuError').textContent='Introduce el código de 6 caracteres.';return}await enterRoom(code,1)}
+function leave(){meReady=false;rivalReady=false;rivalCh=null;{const lb=$('roomLobby');if(lb)lb.hidden=true}mqStop();rivalSpeed=null;discLevel=mySpeed;DISC_SPEED=speedOf(mySpeed);try{pConn?.close()}catch{}try{pPeer?.destroy()}catch{}pConn=null;pPeer=null;const r=netRoom;room=null;netRoom=null;peer=false;otherPeer=null;roomUnsubs.forEach(u=>{try{u()}catch{}});roomUnsubs=[];if(r)r.leave().catch(()=>{});if(location.hash.startsWith('#sala-'))history.replaceState(null,'',location.pathname+location.search);showMenu()}
 function updateGuest(dt){if(!remoteState)return;const target=remoteState,previousPhase=s.phase,oldEvent=s.event;const extrap=Math.min(.10,(performance.now()-receivedAt)/1000);
  // interpolate remote snapshots, while retaining slightly extrapolated motion for the disc.
  for(let i=0;i<2;i++){let old=s.p[i],p=target.p[i];s.p[i]={...p,x:old.x+(p.x-old.x)*Math.min(1,dt*22),y:old.y+(p.y-old.y)*Math.min(1,dt*22)}}
@@ -451,7 +486,7 @@ function updateGuest(dt){if(!remoteState)return;const target=remoteState,previou
 function frame(now){const dt=Math.min(.033,(now-prev)/1000||.016);prev=now;flushMouse(now);collectActions();
  if(mode==='practice'||mode==='local'||mode==='online'&&side===0&&peer)simulate(dt);
  else if(mode==='online'&&side===1)updateGuest(dt);
- if(netRoom)readRemote();if(netRoom||pConn)sendNet(now)
+ if(netRoom)readRemote();if(netRoom||pConn||mqs.length)sendNet(now);if(mqs.length)mqWatch()
  if(mode==='menu'||mode==='waiting'){s.d.x=600+Math.sin(now/1100)*142;s.d.y=325+Math.cos(now/850)*70;s.d.owner=-1;s.d.last=Math.sin(now/1100)>0?0:1;s.d.type='straight';s.p[0].y=325+Math.sin(now/1300)*35;s.p[1].y=325+Math.cos(now/1500)*35}
  render(dt);updateUI();pressed.clear();raf=requestAnimationFrame(frame)
 }
@@ -492,7 +527,11 @@ window.addEventListener('keydown',keydown);window.addEventListener('keyup',keyup
 document.querySelectorAll('[data-key]').forEach(button=>{const k=button.dataset.key;button.addEventListener('pointerdown',e=>{e.preventDefault();button.setPointerCapture(e.pointerId);if(!keys.has(k))pressed.add(k);keys.add(k)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>button.addEventListener(ev,()=>keys.delete(k)))});
 $('create').onclick=createRoom;$('join').onclick=joinRoom;$('practice').onclick=()=>startGame('practice');document.querySelectorAll('[data-level]').forEach(b=>{b.classList.toggle('on',b.dataset.level===level);b.onclick=()=>{level=b.dataset.level;try{localStorage.setItem('nr-level',level)}catch{}document.querySelectorAll('[data-level]').forEach(x=>x.classList.toggle('on',x===b))}});$('local').onclick=()=>startGame('local');$('cancel').onclick=leave;$('exit').onclick=leave;$('endHome').onclick=leave;$('pause').onclick=togglePause;$('rematch').onclick=()=>{if(mode==='online'&&side===1){queueAction('rematch');$('rematch').textContent='SOLICITADA…'}else resetMatch()};
 {const el=$('discSpeed');if(el){el.value=discLevel;setSpeed(discLevel);el.addEventListener('input',()=>{setSpeed(el.value);try{localStorage.setItem('nr-speed',discLevel)}catch{}})}}
-{const mk=(id,sel,get,set)=>{const box=$(id);if(!box)return;box.innerHTML=CH.map((c,i)=>'<button type="button" data-i="'+i+'" style="--c:'+c.color+'" title="'+c.ab+': '+c.desc+'"><b>'+c.name+'</b><small>'+c.ab+'</small></button>').join('');const upd=()=>{box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.i===get()));const C=CH[get()];const info=$(id+'Info');if(info)info.textContent=C.ab+' · '+C.desc};box.onclick=e=>{const b=e.target.closest('button');if(!b)return;set(+b.dataset.i);upd();if(mode==='menu'){s=initial();applyChars()}};upd()};
+const pickerUpd=[];function refreshPickers(){pickerUpd.forEach(f=>f())}
+{const mk=(id,sel,get,set)=>{const box=$(id);if(!box)return;box.innerHTML=CH.map((c,i)=>'<button type="button" data-i="'+i+'" style="--c:'+c.color+'" title="'+c.ab+': '+c.desc+'"><b>'+c.name+'</b><small>'+c.ab+'</small></button>').join('');const upd=()=>{box.querySelectorAll('button').forEach(b=>b.classList.toggle('on',+b.dataset.i===get()));const C=CH[get()];const info=$(id+'Info');if(info)info.textContent=C.ab+' · '+C.desc};pickerUpd.push(upd);box.onclick=e=>{const b=e.target.closest('button');if(!b)return;set(+b.dataset.i);refreshPickers();if(mode==='menu'){s=initial();applyChars()}};upd()};
+ mk('roomChar',0,()=>myChar,v=>{myChar=v;try{localStorage.setItem('nr-char',v)}catch{}});
+ {const rs=$('roomSpeedIn');if(rs){rs.value=mySpeed;rs.addEventListener('input',()=>{setSpeed(rs.value);try{localStorage.setItem('nr-speed',mySpeed)}catch{}const el=$('discSpeed');if(el)el.value=mySpeed;$('roomSpeedVal').textContent=mySpeed;renderLobby()});pickerUpd.push(()=>{if(+rs.value!==mySpeed)rs.value=mySpeed;$('roomSpeedVal').textContent=mySpeed})}}
+ {const rb=$('readyBtn');if(rb)rb.onclick=()=>{meReady=!meReady;renderLobby();lastNet=0;sendNet(performance.now());checkStart()}}
  mk('charPick',0,()=>myChar,v=>{myChar=v;try{localStorage.setItem('nr-char',v)}catch{}});
  mk('rivalPick',0,()=>rivalChar,v=>{rivalChar=v;try{localStorage.setItem('nr-rival',v)}catch{}});
  const ts=$('trackPick');if(ts){ts.innerHTML=TRACKS.map((t,i)=>'<option value="'+i+'">'+t.name+'</option>').join('');ts.value=myTrack;ts.onchange=()=>{myTrack=+ts.value;try{localStorage.setItem('nr-track',myTrack)}catch{}if(mode==='menu'){s=initial();applyChars()}}}}
@@ -500,7 +539,7 @@ $('sound').onclick=()=>{muted=!muted;$('sound').textContent=muted?'♪̸':'♫';
 $('fullscreen').onclick=()=>document.fullscreenElement?document.exitFullscreen?.():document.documentElement.requestFullscreen?.();
 $('copy').onclick=async()=>{if(!room)return;const url=inviteUrl(room.code);try{await navigator.clipboard.writeText(url);$('copy').textContent='¡ENLACE COPIADO!';setTimeout(()=>{$('copy').textContent='COPIAR ENLACE DE INVITACIÓN'},1700)}catch{$('waitingText').textContent='Enlace: '+url}};
 const invite=(location.hash.match(/^#sala-([a-z0-9]{6})$/i)||[])[1]||new URL(location.href).searchParams.get('room');if(invite){$('roomInput').value=invite.toUpperCase().slice(0,6);$('menuError').textContent='Invitación recibida. Pulsa UNIRSE.'}
-window.addEventListener('pagehide',()=>{try{netRoom?.leave()}catch{}try{pPeer?.destroy()}catch{}});
+window.addEventListener('pagehide',()=>{try{mqStop()}catch{}try{netRoom?.leave()}catch{}try{pPeer?.destroy()}catch{}});
 window.arenaDestroy=()=>{cancelAnimationFrame(raf);clearTimeout(pollTimer);closeRTC();window.removeEventListener('keydown',keydown);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',blur);canvas.removeEventListener('mousedown',mouseShot);window.removeEventListener('mouseup',releaseMouse);canvas.removeEventListener('auxclick',preventArenaMouseDefault);canvas.removeEventListener('contextmenu',preventArenaMouseDefault)};
 showMenu();if(invite){$('roomInput').value=invite.toUpperCase();$('menuError').textContent='Te han invitado a la sala '+invite.toUpperCase()+'. Pulsa UNIRSE.'}if(!window.Peer)getRoomApi();raf=requestAnimationFrame(frame)
 })();
